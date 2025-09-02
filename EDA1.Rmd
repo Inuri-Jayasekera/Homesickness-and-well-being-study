@@ -1,0 +1,370 @@
+---
+title: "EDA"
+date: "2025-05-29"
+output:
+  word_document: default
+  html_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE,results='hide', message=FALSE, warning=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+```{r loading_data, include=FALSE,results='hide', message=FALSE, warning=FALSE}
+# Loading Data
+library(openxlsx)
+
+data <- read.xlsx("consultancy project.xlsx")
+
+```
+
+
+```{r plotting functions, include=FALSE,results='hide', message=FALSE, warning=FALSE}
+# Plotting Functions
+
+library(ggplot2)
+library(dplyr)
+
+plot_histogram <- function(data, column_name, title = NULL, x_label = NULL, fill_color = "skyblue") {
+  ggplot(data, aes(x = column_name)) +
+    geom_histogram(fill = fill_color, color = "white", bins = 30) +
+    labs(
+      title = ifelse(is.null(title), paste("Histogram of", column_name), title),
+      x = ifelse(is.null(x_label), column_name, x_label),
+      y = "Count"
+    ) +
+    theme_minimal()
+}
+
+plot_boxplot <- function(data, column_name, title = NULL, y_label = NULL, fill_color = "skyblue") {
+  ggplot(data, aes(y = column_name)) +
+    geom_boxplot(fill = fill_color, color = "gray30") +
+    labs(
+      title = ifelse(is.null(title), paste("Distribution of", column_name), title),
+      y = ifelse(is.null(y_label), column_name, y_label)
+    ) +
+    theme_minimal()
+}
+
+plot_barplot <- function(data, column_name, title = NULL, x_label = NULL, y_label = "Percentage", fill_color = "skyblue") {
+  # Prepare data with counts and percentages
+  df <- data.frame(table(data[[column_name]]))
+  colnames(df) <- c("Category", "Count")
+  df$Percentage <- (df$Count / sum(df$Count)) * 100
+  
+  ggplot(df, aes(x = Category, y = Percentage)) +
+    geom_bar(stat = "identity", fill = fill_color, color = "white") +
+    geom_text(aes(label = paste0(round(Percentage, 1), "%")), vjust = -0.5, size = 3) +
+    labs(
+      title = ifelse(is.null(title), paste("Composition of", column_name), title),
+      x = ifelse(is.null(x_label), column_name, x_label),
+      y = y_label
+    ) +
+    theme_minimal() +
+    theme(
+      axis.text.x = element_text(angle = 45, hjust = 1)
+    ) +
+    ylim(0, max(df$Percentage) * 1.15)  # add space for labels
+}
+
+ggplot_bivariate_boxplot <- function(data, target_var, category_var, 
+                                     title = NULL, x_label = NULL, y_label = NULL, fill_color = "skyblue") {
+  ggplot(data, aes_string(x = category_var, y = target_var, fill = category_var)) +
+    geom_boxplot(color = "gray30", outlier.color = "red", outlier.shape = 16, alpha = 0.7) +
+    scale_fill_manual(values = rep(fill_color, length(unique(data[[category_var]])))) +
+    labs(
+      title = ifelse(is.null(title), paste("Boxplot of", target_var, "by", category_var), title),
+      x = ifelse(is.null(x_label), category_var, x_label),
+      y = ifelse(is.null(y_label), target_var, y_label)
+    ) +
+    theme_minimal() +
+    theme(
+      legend.position = "none",
+      axis.text.x = element_text(angle = 45, hjust = 1)
+    )
+}
+
+ggplot_scatter_plot <- function(data, x_var, y_var, title = NULL, x_label = NULL, y_label = NULL,color = "steelblue", add_regression = FALSE) {
+  p <- ggplot(data, aes_string(x = x_var, y = y_var)) +
+    geom_point(color = color, alpha = 0.7) +
+    labs(
+      title = ifelse(is.null(title), paste("Scatter Plot of", y_var, "vs", x_var), title),
+      x = ifelse(is.null(x_label), x_var, x_label),
+      y = ifelse(is.null(y_label), y_var, y_label)
+    ) +
+    theme_minimal()
+  
+  # Optionally add regression line
+  if (add_regression) {
+    p <- p + geom_smooth(method = "lm", se = TRUE, color = "darkred", linetype = "dashed")
+  }
+  
+  return(p)
+}
+
+```
+
+
+
+## Univariate Analysis
+
+### Distribution of Age
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+
+plot_boxplot(data, "Age", title = "Age Distribution", y_label = "Age")
+
+data <- data[data$Age != 30, ]
+
+
+plot_boxplot(data, "Age", title = "Age Distribution (Excluding Age = 30)", y_label = "Age")
+
+ggplot(data, aes(x = "Age")) +
+    geom_histogram(fill = "skyblue", color = "white") +
+    labs(
+      title = ifelse(is.null("Age Distribution (Excluding Age = 30)"), paste("Histogram of", "Age"), title),
+      x = ifelse(is.null("Age"), "Age", "Age"),
+      y = "Count"
+    ) +
+    theme_minimal()
+```
+
+### Gender
+
+```{r, echo=FALSE}
+plot_barplot(data, "Gender", title = "Composition of Gender", x_label = "Gender")
+```
+
+### Nationality
+
+```{r, echo=FALSE}
+plot_barplot(data, "Nationality", title = "Composition of Nationality", x_label = "Nationality")
+```
+
+### Religion
+
+```{r, echo=FALSE}
+plot_barplot(data, "Religion", title = "Composition of Religion", x_label = "Religion")
+```
+
+### Academic Year
+
+```{r, echo=FALSE}
+data <- data %>%
+  mutate(Academic.year = recode(Academic.year,
+                               "First year" = "First",
+                               "Second year" = "Second",
+                               "Third year" = "Third",
+                               "Fourth Year" = "Fourth"))
+plot_barplot(data, "Academic.year", title = "Composition of Academic", x_label = "Academic Year")
+```
+
+
+### Degree Program
+
+```{r, echo=FALSE}
+data <- data %>%
+  mutate(Degree.program = case_when(
+    grepl("Nursing", Degree.program, ignore.case = TRUE) ~ "Nursing",
+    grepl("Optometry", Degree.program, ignore.case = TRUE) ~ "Optometry",
+    grepl("Pharmacy", Degree.program, ignore.case = TRUE) ~ "Pharmacy",
+    grepl("Medical Laboratory", Degree.program, ignore.case = TRUE) ~ "Laboratory",
+    TRUE ~ "Other"
+  ))
+plot_barplot(data, "Degree.program", title = "Composition of Degree Program", x_label = "Degree Program")
+```
+
+
+### First time in hostel
+
+```{r, echo=FALSE}
+plot_barplot(data, "First.time.in.hostel", title = "Composition of First time in hostel", x_label = "First time in hostel")
+```
+
+
+### Distance From Home
+
+```{r, echo=FALSE}
+plot_boxplot(data, "Distance.from.home", title = "Distribution of Distance from home ", y_label = "Distance from home")
+data <- data[data$Distance.from.home < 1500, ]
+plot_boxplot(data, "Distance.from.home", title = "Distribution of Distance from home ", y_label = "Distance from home")
+```
+
+
+### Visting home
+
+```{r, echo=FALSE}
+data <- data %>%
+  mutate(Visiting,Home = case_when(
+    grepl("Every Few months", Degree.program, ignore.case = TRUE) ~ "Every few months",
+   
+    TRUE ~ "Other"
+  ))
+plot_barplot(data, "Visiting.home", title = "Composition of Degree Program", x_label = "Degree Program")
+```
+
+### mental.health.condition
+
+```{r, echo=FALSE}
+plot_barplot(data, "mental.health.condition", title = "Composition of Mental Health Condition", x_label = "Visiting Home")
+```
+
+## Bivariate Analysis (Homesickness)
+
+### Gender
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Homesickness.score", category_var = "Gender")
+```
+
+### Age
+
+```{r, echo=FALSE, message=FALSE,warning=FALSE}
+
+ggplot_scatter_plot(data, "Age","Homesickness.score", add_regression = FALSE)
+ggplot_scatter_plot(data, "Age","Homesickness.score", add_regression = TRUE)
+```
+
+
+### Gender
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Homesickness.score", category_var = "Gender")
+```
+
+### Nationality
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Homesickness.score", category_var = "Nationality")
+```
+
+### Religion
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Homesickness.score", category_var = "Religion")
+```
+### Academic Year
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Homesickness.score", category_var = "Academic.year")
+```
+
+### First time in hostel
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Homesickness.score", category_var = "First.time.in.hostel")
+```
+
+### Distance from home
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+
+ggplot_scatter_plot(data, "Distance.from.home","Homesickness.score", add_regression = FALSE)
+ggplot_scatter_plot(data, "Distance.from.home","Homesickness.score", add_regression = TRUE)
+```
+
+### Visiting home
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Homesickness.score", category_var = "Visiting.home")
+```
+
+### Mental health condition
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Homesickness.score", category_var = "mental.health.condition")
+```
+
+## Bivariate Analysis (Well Beign)
+
+```{r, echo=FALSE}
+data <- data %>%
+  mutate(health.condition.num = case_match(
+    health.condition,
+    "Excellent"   ~ 5,
+    "Good"        ~ 4,
+    "Fair"        ~ 3,
+    "Poor"        ~ 2,
+    "Very poor"   ~ 1,
+    .default      = NA_integer_
+  ))
+
+wellbeing_columns <- c(
+  "health.condition.num", "Daily.routine", "Controlling.regular.activities", "Body.Pain",
+  "phsicaly.feel.clear-head", "feel.full.of.life", "feel.relaxed", "deal.with.problems.well",
+  "feel.optimistic.about.the.future", "psychologicaly.feel.clear-head", 
+  "satisfy.with.personal.realtionships", "feel.social.isolated", 
+  "feel.had.someone.for.support", "belong.to.community/group", 
+  "Social.withdrawal.due.to.stress"
+)
+
+data$Well.Being.Score <- rowSums(data[, wellbeing_columns], na.rm = TRUE)
+```
+
+### Gender
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Well.Being.Score", category_var = "Gender")
+```
+### Age
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+
+ggplot_scatter_plot(data, "Age","Well.Being.Score", add_regression = FALSE)
+ggplot_scatter_plot(data, "Age","Well.Being.Score", add_regression = TRUE)
+```
+
+
+### Gender
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Well.Being.Score", category_var = "Gender")
+```
+
+### Nationality
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Well.Being.Score", category_var = "Nationality")
+```
+
+### Religion
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Well.Being.Score", category_var = "Religion")
+```
+### Academic Year
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Well.Being.Score", category_var = "Academic.year")
+```
+
+### First time in hostel
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Well.Being.Score", category_var = "First.time.in.hostel")
+```
+
+### Distance from home
+
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+
+ggplot_scatter_plot(data, "Distance.from.home","Well.Being.Score", add_regression = FALSE)
+ggplot_scatter_plot(data, "Distance.from.home","Well.Being.Score", add_regression = TRUE)
+```
+
+### Visiting home
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Well.Being.Score", category_var = "Visiting.home")
+```
+
+### Mental health condition
+
+```{r, echo=FALSE}
+ggplot_bivariate_boxplot(data, target_var = "Well.Being.Score", category_var = "mental.health.condition")
+```
+
+
+
